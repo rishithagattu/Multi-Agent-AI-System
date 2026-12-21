@@ -1,0 +1,529 @@
+{
+  "name": "Multi_Agent_Research_Assistant",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "6066f97e-6df3-4b61-88ab-f82684d209a8",
+      "name": "When clicking ‘Execute workflow’",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        32,
+        16
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openRouterApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "\n{\n  \"model\": \"nvidia/nemotron-3-ultra-550b-a55b:free\",\n  \"messages\": [\n    {\n      \"role\": \"system\",\n      \"content\": \"You are an expert research assistant. Provide accurate, structured and concise answers.\"\n    },\n    {\n      \"role\": \"user\",\n      \"content\": \"Explain Retrieval-Augmented Generation and its real-world applications.\"\n    }\n  ],\n  \"temperature\": 0.3,\n  \"max_tokens\": 1500,\n  \"stream\": false\n}\n",
+        "options": {}
+      },
+      "id": "34ffd255-fdf7-4e7d-a47a-8bf5504947ef",
+      "name": "HTTP Request",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        256,
+        16
+      ],
+      "credentials": {
+        "openRouterApi": {
+          "id": "RECONFIGURE_IN_N8N",
+          "name": "Reconfigure in n8n"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1a5b0533-cac4-498b-a597-91fd009fc548",
+              "name": "research_topic",
+              "value": "Latest developments in RAG",
+              "type": "string"
+            },
+            {
+              "id": "5fbde021-1b63-4242-aa68-4fe8d99d0f01",
+              "name": "research_depth",
+              "value": "Detailed",
+              "type": "string"
+            },
+            {
+              "id": "181f6033-57e5-4e65-94e6-f2a6a604838e",
+              "name": "input_format",
+              "value": "Structured Report",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "387ef65b-bd2a-44ef-8fae-da464981f5e5",
+      "name": "Research Input",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        416,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openRouterApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "=\n{\n  \"model\": \"nvidia/nemotron-3-ultra-550b-a55b:free\",\n  \"messages\": [\n    {\n      \"role\": \"system\",\n      \"content\": \"You are a Research Coordinator Agent. Your job is to understand the research topic and break it into smaller, focused research questions. Return valid JSON with the keys: topic, research_questions (array), analysis_instructions, fact_check_instructions, summary_instructions, report_structure. Do not answer the research questions yourself.\"\n    },\n    {\n      \"role\": \"user\",\n      \"content\": \"Research topic: {{ $json.research_topic }}. Research depth: {{ $json.research_depth }}. Output format: {{ $json.input_format }}.\"\n    }\n  ],\n  \"temperature\": 0.3,\n  \"max_tokens\": 1500,\n  \"stream\": false\n}\n",
+        "options": {}
+      },
+      "id": "b2bcc970-6bbf-40e7-ad1b-95947501f769",
+      "name": "Research Coordinator Agent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        592,
+        32
+      ],
+      "credentials": {
+        "openRouterApi": {
+          "id": "RECONFIGURE_IN_N8N",
+          "name": "Reconfigure in n8n"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://api.openalex.org/works",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "search",
+              "value": "Retrieval-Augmented Generation"
+            },
+            {
+              "name": "per_page",
+              "value": "10"
+            },
+            {
+              "name": "sort",
+              "value": "publication_date:desc"
+            },
+            {
+              "name": "filter",
+              "value": "title.search:Retrieval-Augmented Generation,is_retracted:false,to_publication_date:2026-12-01,type:article"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f1ff64c7-5460-4e61-9692-c0692348f7e0",
+      "name": "HTTP Request1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        816,
+        32
+      ]
+    },
+    {
+      "parameters": {
+        "language": "pythonNative",
+        "pythonCode": "\nitems = _items\nworks = items[0][\"json\"].get(\"results\", [])\n\ndef reconstruct_abstract(index):\n    if not index:\n        return \"\"\n\n    words = []\n    for word, positions in index.items():\n        for position in positions:\n            while len(words) <= position:\n                words.append(\"\")\n            words[position] = word\n\n    return \" \".join(word for word in words if word)\n\npapers = []\n\nfor work in works:\n    papers.append({\n        \"title\": work.get(\"title\"),\n        \"publication_date\": work.get(\"publication_date\"),\n        \"doi\": work.get(\"doi\"),\n        \"url\": (work.get(\"primary_location\") or {}).get(\"landing_page_url\"),\n        \"authors\": [\n            a.get(\"author\", {}).get(\"display_name\")\n            for a in work.get(\"authorships\", [])\n            if a.get(\"author\")\n        ],\n        \"abstract\": reconstruct_abstract(\n            work.get(\"abstract_inverted_index\")\n        ),\n        \"citations\": work.get(\"cited_by_count\", 0),\n        \"keywords\": [\n            k.get(\"display_name\")\n            for k in work.get(\"keywords\", [])\n        ]\n    })\n\nreturn [{\"json\": {\"papers\": papers, \"paper_count\": len(papers)}}]\n"
+      },
+      "id": "75c19bee-12e0-4458-b946-6418ac543400",
+      "name": "Code in Python",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openRouterApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "=\n{{ JSON.stringify({\n  model: \"nvidia/nemotron-3-ultra-550b-a55b:free\",\n  messages: [\n    {\n      role: \"system\",\n      content: \"You are a research analysis agent. Analyze all supplied research papers. Identify major findings, emerging trends, common approaches, limitations, and research gaps. Use only the supplied paper information. Do not invent findings or assume information not present in the papers. Clearly identify papers with missing abstracts and distinguish evidence-based findings from proposed approaches.\"\n    },\n    {\n      role: \"user\",\n      content: \"Analyze these research papers:\\n\" + JSON.stringify($json.papers)\n    }\n  ],\n  temperature: 0.3,\n  max_tokens: 4000,\n  stream: false\n}) }}",
+        "options": {}
+      },
+      "id": "015b9aac-6ef8-46f3-8d2f-b32999f6a43e",
+      "name": "Analysis Agent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1024,
+        32
+      ],
+      "credentials": {
+        "openRouterApi": {
+          "id": "RECONFIGURE_IN_N8N",
+          "name": "Reconfigure in n8n"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openRouterApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  model: \"nvidia/nemotron-3-ultra-550b-a55b:free\",\n  messages: [\n    {\n      role: \"system\",\n      content: \"You are a strict research fact-checking agent. Verify the major claims in the Analysis against the supplied original research papers. Classify each claim as Supported, Partially Supported, or Unsupported. Return a concise table with Claim, Status, Supporting Paper, and Evidence. Do not provide lengthy reasoning. Do not invent citations or findings. Clearly identify claims that cannot be verified because abstracts are missing. Return only the final fact-checking results.\"\n    },\n    {\n      role: \"user\",\n      content: \"Analysis:\\n\" +\n        $('Analysis Agent').first().json.choices[0].message.content +\n        \"\\n\\nOriginal research papers:\\n\" +\n        JSON.stringify($('Code in Python').first().json.papers)\n    }\n  ],\n  temperature: 0.1,\n  max_tokens: 6000,\n  stream: false\n}) }}",
+        "options": {}
+      },
+      "id": "12eb89f8-368f-4025-b00d-97b7b51acbb7",
+      "name": "Fact-Checking Agent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1264,
+        32
+      ],
+      "credentials": {
+        "openRouterApi": {
+          "id": "RECONFIGURE_IN_N8N",
+          "name": "Reconfigure in n8n"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openRouterApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  model: \"nvidia/nemotron-3-ultra-550b-a55b:free\",\n  messages: [\n    {\n      role: \"system\",\n      content: \"You are a professional research report writer. Create a well-structured, comprehensive but concise research report using only the supplied analysis and fact-checking results. Include: 1. Title 2. Executive Summary 3. Research Overview 4. Major Findings 5. Emerging Trends 6. Common Approaches 7. Limitations 8. Research Gaps 9. Fact-Checking Results 10. Conclusion. Clearly distinguish Supported, Partially Supported, and Unsupported claims. Incorporate fact-checking corrections and do not present unsupported claims as established facts. Do not introduce new facts. Use clear professional language. Return only the final report.\"\n    },\n    {\n      role: \"user\",\n      content: \"Research Analysis:\\n\" +\n        $('Analysis Agent').first().json.choices[0].message.content +\n        \"\\n\\nFact-Checking Results:\\n\" +\n        $('Fact-Checking Agent').first().json.choices[0].message.content\n    }\n  ],\n  temperature: 0.3,\n  max_tokens: 6000,\n  stream: false\n}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1488,
+        32
+      ],
+      "id": "89a3f5f1-fc4d-48e4-b29c-ebb8cccd93fc",
+      "name": "Report Agent",
+      "credentials": {
+        "openRouterApi": {
+          "id": "RECONFIGURE_IN_N8N",
+          "name": "Reconfigure in n8n"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a7fb53cc-92a0-4533-83d2-ea171c27f1b3",
+              "name": "final_report",
+              "value": "={{ $json.choices[0].message.content }}",
+              "type": "string"
+            },
+            {
+              "id": "328783ed-a61e-4af6-ac99-a72a4039c005",
+              "name": "",
+              "value": "",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1712,
+        32
+      ],
+      "id": "c049b26e-fc11-41fd-896f-5757c919fe55",
+      "name": "final_report"
+    },
+    {
+      "parameters": {
+        "folderId": "default",
+        "title": "RAG Research Report - 2026"
+      },
+      "type": "n8n-nodes-base.googleDocs",
+      "typeVersion": 2,
+      "position": [
+        1936,
+        32
+      ],
+      "id": "64a27f68-5c0a-46fe-921c-fa691d8cf3fe",
+      "name": "RAG Research Report - 2026",
+      "credentials": {
+        "googleDocsOAuth2Api": {
+          "id": "RECONFIGURE_IN_N8N",
+          "name": "Reconfigure in n8n"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentURL": "YOUR_GOOGLE_DOC_ID",
+        "actionsUi": {
+          "actionFields": [
+            {
+              "action": "insert",
+              "text": "={{ $('final_report').first().json.final_report }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.googleDocs",
+      "typeVersion": 2,
+      "position": [
+        2160,
+        32
+      ],
+      "id": "38ce5866-b5de-48b3-9533-00adde3617aa",
+      "name": "Update a document",
+      "credentials": {
+        "googleDocsOAuth2Api": {
+          "id": "RECONFIGURE_IN_N8N",
+          "name": "Reconfigure in n8n"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_FILE_ID",
+          "mode": "id"
+        },
+        "options": {
+          "binaryPropertyName": "data",
+          "googleFileConversion": {
+            "conversion": {
+              "docsToFormat": "application/pdf",
+              "drawingsToFormat": "application/pdf",
+              "slidesToFormat": "application/pdf",
+              "sheetsToFormat": "application/pdf"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        2368,
+        32
+      ],
+      "id": "f5c128bd-0d1f-4407-8921-ad021129612f",
+      "name": "Download file",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "RECONFIGURE_IN_N8N",
+          "name": "Reconfigure in n8n"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "name": "RAG Research Report - 2026.pdf",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "YOUR_GOOGLE_DRIVE_FOLDER_ID",
+          "cachedResultName": "/ (Root folder)"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        2592,
+        32
+      ],
+      "id": "5bd021e4-4b93-440c-8bbb-e72e33e587de",
+      "name": "Upload file",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "RECONFIGURE_IN_N8N",
+          "name": "Reconfigure in n8n"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Research Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Research Input": {
+      "main": [
+        [
+          {
+            "node": "Research Coordinator Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Research Coordinator Agent": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request1": {
+      "main": [
+        [
+          {
+            "node": "Code in Python",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in Python": {
+      "main": [
+        [
+          {
+            "node": "Analysis Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analysis Agent": {
+      "main": [
+        [
+          {
+            "node": "Fact-Checking Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fact-Checking Agent": {
+      "main": [
+        [
+          {
+            "node": "Report Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Report Agent": {
+      "main": [
+        [
+          {
+            "node": "final_report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "final_report": {
+      "main": [
+        [
+          {
+            "node": "RAG Research Report - 2026",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RAG Research Report - 2026": {
+      "main": [
+        [
+          {
+            "node": "Update a document",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update a document": {
+      "main": [
+        [
+          {
+            "node": "Download file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download file": {
+      "main": [
+        [
+          {
+            "node": "Upload file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "staticData": null,
+  "pinData": {},
+  "triggerCount": 0,
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "active": false
+}

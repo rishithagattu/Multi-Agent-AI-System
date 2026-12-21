@@ -1,0 +1,99 @@
+{
+  "name": "Report Agent Starter",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "when-clicking-‘execute-workflow’-starter",
+      "name": "When clicking ‘Execute workflow’",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "starter-input",
+              "name": "verified_material",
+              "value": "Paste analysis and fact-check results here",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "agent-input-starter",
+      "name": "Agent Input",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3,
+      "position": [
+        460,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openRouterApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({model: 'openai/gpt-4o-mini', messages: [{role: 'system', content: \"You are a research report writer. Produce a clear structured report from the supplied analysis and checks. Do not add unsupported claims.\"}, {role: 'user', content: $json.verified_material}], temperature: 0.2, stream: false}) }}",
+        "options": {}
+      },
+      "id": "report-agent-starter",
+      "name": "Report Agent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [
+        710,
+        200
+      ],
+      "credentials": {
+        "openRouterApi": {
+          "id": "RECONFIGURE_IN_N8N",
+          "name": "Reconfigure in n8n"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Agent Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agent Input": {
+      "main": [
+        [
+          {
+            "node": "Report Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "versionId": "starter-template",
+  "meta": {
+    "template": true,
+    "role": "Report Agent"
+  },
+  "tags": []
+}
